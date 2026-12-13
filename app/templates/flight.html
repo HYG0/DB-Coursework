@@ -13,7 +13,7 @@
 <p class="muted">Смена цены записывается в историю: триггер базы делает это сам.</p>
 <table>
   <thead>
-    <tr><th>Тариф</th><th>Цена</th><th>Осталось мест</th><th></th></tr>
+    <tr><th>Тариф</th><th>Цена</th><th>Осталось мест</th><th></th><th>Бронирование</th></tr>
   </thead>
   <tbody>
   {% for fare in fares %}
@@ -32,6 +32,11 @@
         <form id="{{ form_id }}" method="post" action="{{ url_for('change_fare', fare_id=fare.flight_fare_id) }}">
           <button>Сохранить</button>
         </form>
+      </td>
+      <td>
+        {% if bookable and fare.available_seats > 0 %}
+        <a href="{{ url_for('booking_form') }}?flight_fare_id={{ fare.flight_fare_id }}">Забронировать</a>
+        {% elif bookable %}<span class="muted">распродан</span>{% endif %}
       </td>
     </tr>
   {% endfor %}

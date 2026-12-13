@@ -3,7 +3,7 @@
 Адреса страниц не входят в контракт API: OpenAPI описывает только /api.
 """
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Request, status
@@ -85,12 +85,22 @@ def search(request: Request, engine: EngineDep) -> HTMLResponse:
             errors=errors,
             error="Проверьте поля поиска",
         )
+    offers = flights.search(engine, params)
+    # Почему предложений может не быть: рейсов не было, они уже отправились или не хватило мест
+    total, upcoming = (0, 0) if offers else flights.on_route(engine, params)
     return page(
         request,
         "search.html",
         airports=_airports(engine),
         form=params.model_dump(mode="json"),
-        offers=flights.search(engine, params),
+        offers=offers,
+        total=total,
+        upcoming=upcoming,
+        schedule=_link(
+            request,
+            "schedule",
+            {"departure_iata": params.departure_iata, "arrival_iata": params.arrival_iata},
+        ),
     )
 
 
@@ -357,6 +367,8 @@ def _flight_card(
             for fare in fares
         },
         rows=_seat_rows(flights.seats(engine, flight_id)),
+        # Отправившийся рейс забронировать нельзя: база ответит отказом
+        bookable=flight["departure_time"] > datetime.now(UTC),
         error=message,
         errors=errors or {},
         failed=failed,

@@ -47,6 +47,30 @@ def search(engine: Engine, params: FlightSearchParams) -> list[dict]:
     return report_rows(engine, "flight_search", params.model_dump())
 
 
+def on_route(engine: Engine, params: FlightSearchParams) -> tuple[int, int]:
+    """Рейсы маршрута за дату вылета: сколько всего и сколько ещё не отправились.
+    Так страница поиска отличает «рейсов нет» и «они уже улетели» от «мест не осталось»."""
+    departure, arrival = _airports()
+    with engine.connect() as conn:
+        found = conn.execute(
+            select(
+                func.count().label("total"),
+                func.count().filter(FLIGHTS.c.departure_time > func.now()).label("upcoming"),
+            )
+            .select_from(
+                FLIGHTS.join(departure, departure.c.airport_id == FLIGHTS.c.departure_airport_id)
+                .join(arrival, arrival.c.airport_id == FLIGHTS.c.arrival_airport_id)
+            )
+            .where(
+                departure.c.iata_code == params.departure_iata,
+                arrival.c.iata_code == params.arrival_iata,
+                FLIGHTS.c.departure_time >= params.date,
+                FLIGHTS.c.departure_time < params.date + timedelta(days=1),
+            )
+        ).one()
+    return found.total, found.upcoming
+
+
 def get_flight(engine: Engine, flight_id: int) -> dict | None:
     with engine.connect() as conn:
         row = conn.execute(

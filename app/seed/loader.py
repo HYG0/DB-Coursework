@@ -90,6 +90,7 @@ def load_table(
     loaded = 0
     for start in range(0, len(valid), batch_size):
         loaded += _copy_or_insert(conn, table, columns, valid[start : start + batch_size], rejects)
+    rejects.sort(key=lambda reject: reject.row)  # отчёт читают рядом с файлом — по порядку строк
     return loaded, rejects
 
 

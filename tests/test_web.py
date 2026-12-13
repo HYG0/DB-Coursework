@@ -6,9 +6,10 @@
 
 import html
 import re
+from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
-from builders import booking_payload
+from builders import booking_payload, flight_payload
 from ledger import build_ledger
 
 ROUTE = {"departure_iata": "SVO", "arrival_iata": "LED", "date": "2030-06-01"}
@@ -56,6 +57,7 @@ def test_search_offers_fares_and_leads_to_the_booking_form(api, world):
     assert home.status_code == 200
     assert 'name="date"' in home.text and "Москва (SVO)" in home.text
     assert "Забронировать" not in home.text  # на главной — только форма
+    assert home.text.count("Выберите аэропорт") == 2  # «любого аэропорта» в поиске нет
 
     found = api.get("/search", params=ROUTE)
     assert found.status_code == 200
@@ -63,7 +65,8 @@ def test_search_offers_fares_and_leads_to_the_booking_form(api, world):
     assert f"flight_fare_id={world.refundable_fare}&passengers=1" in found.text
 
     empty = api.get("/search", params=ROUTE | {"date": "2030-06-02"})
-    assert "мест не осталось" in empty.text
+    assert "рейсов нет" in empty.text
+    assert "/flights?departure_iata=SVO&amp;arrival_iata=LED" in empty.text  # выход в расписание
 
     wrong = api.get("/search", params=ROUTE | {"passengers": "20"})
     assert wrong.status_code == 422
@@ -88,6 +91,60 @@ def test_booking_form_lists_free_seats_and_linked_discounts(api, world):
 
     wrong = api.get("/book", params={"flight_fare_id": world.fare, "passengers": 0})
     assert (wrong.status_code, "Проверьте параметры формы" in wrong.text) == (422, True)
+
+
+def test_search_explains_why_there_are_no_offers(api, world):
+    for fare_id in (world.fare, world.refundable_fare):
+        api.post(f"/fares/{fare_id}", data={"available_seats": "0"})
+
+    sold_out = api.get("/search", params=ROUTE)
+    assert "не хватает мест" in sold_out.text
+    assert "/book?flight_fare_id=" not in sold_out.text
+
+    gone = api.post(
+        "/api/flights",
+        json=flight_payload(
+            world.aircraft,
+            world.departure_airport,
+            world.arrival_airport,
+            datetime(2026, 1, 5, tzinfo=UTC),
+        ),
+    )
+    assert gone.status_code == 201
+    departed = api.get("/search", params=ROUTE | {"date": "2026-01-05"})
+    assert "уже отправились" in departed.text
+
+
+def test_flight_card_leads_to_booking_by_fares_that_have_seats(api, world):
+    card = api.get(f"/flights/{world.flight}").text
+    assert f"/book?flight_fare_id={world.fare}\"" in card
+    assert f"/book?flight_fare_id={world.refundable_fare}\"" in card
+    assert "распродан" not in card
+
+    api.post(f"/fares/{world.fare}", data={"available_seats": "0"})
+    card = api.get(f"/flights/{world.flight}").text
+    assert f"/book?flight_fare_id={world.fare}\"" not in card
+    assert card.count("распродан") == 1
+
+
+def test_flight_that_already_departed_offers_no_booking(api, world):
+    gone = api.post(
+        "/api/flights",
+        json=flight_payload(
+            world.aircraft,
+            world.departure_airport,
+            world.arrival_airport,
+            datetime(2026, 1, 5, tzinfo=UTC),
+        ),
+    )
+    made = api.post(
+        f"/api/flights/{gone.json()['flight_id']}/fares",
+        json={"template_id": world.template, "price": "5000.00", "available_seats": 10},
+    )
+    assert (gone.status_code, made.status_code) == (201, 201)
+
+    card = api.get(f"/flights/{gone.json()['flight_id']}").text
+    assert "Забронировать" not in card  # места есть, но рейс ушёл
 
 
 def test_search_book_pay_scenario(api, world):

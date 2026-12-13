@@ -12,9 +12,10 @@ from app.cli import main
 from app.seed.generate import generate_demo
 from app.settings import MigratorSettings
 from builders import row_count
-from dbkit import HEAD, drop_database
+from dbkit import HEAD, PROJECT_ROOT, drop_database
 
 OPERATIONAL = ("bookings", "tickets", "payments")
+SAMPLE = PROJECT_ROOT / "sql" / "demo" / "airports_with_errors.csv"  # файл для демонстрации
 
 
 def operational_counts(engine: Engine) -> dict[str, int]:
@@ -94,3 +95,23 @@ def test_load_returns_error_code_and_writes_rejects(
         header, *rows = list(csv.reader(target))
     assert header == ["table", "row", "reason", "data"]
     assert rows[0][:2] == ["airports", "2"]
+
+
+def test_sample_file_with_errors_names_each_kind_of_rejection(
+    scratch_dir: Path, mig_engine: Engine, db_name: str, world, monkeypatch, capsys
+):
+    """Файл для демонстрации: годная строка доходит до базы, четыре негодных названы."""
+    monkeypatch.setenv("DB_NAME", db_name)
+    monkeypatch.setattr(cli, "REJECTS_DIR", scratch_dir)
+
+    assert main(["load", "airports", str(SAMPLE)]) == 1
+    assert "загружено 1, отклонено 4" in capsys.readouterr().out
+    with mig_engine.connect() as conn:
+        assert row_count(conn, "airports") == 3  # SVO и LED из мира плюс Гагарин
+    with next(scratch_dir.glob("rejects-*.csv")).open(encoding="utf-8", newline="") as target:
+        _, *rows = list(csv.reader(target))
+    assert [row[1] for row in rows] == ["2", "3", "4", "5"]
+    assert "violates check constraint" in rows[0][2]  # код ИАТА не из трёх заглавных букв
+    assert "violates unique constraint" in rows[1][2]  # код LED уже занят Пулково
+    assert rows[2][2].startswith("iata_code")  # пустой обязательный код
+    assert rows[3][2].startswith("airport_id")  # ключ не число, половины полей нет
