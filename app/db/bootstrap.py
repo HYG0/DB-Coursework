@@ -7,7 +7,7 @@ from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import URL, create_engine, text
+from sqlalchemy import URL, Engine, create_engine, text
 from sqlalchemy.pool import NullPool
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -31,9 +31,7 @@ def migrate(url: URL, revision: str = "head") -> None:
 
 def ensure_database(admin_url: URL, name: str) -> None:
     """Создаёт базу, если её нет. Владельцем становится роль, выполняющая команду."""
-    engine = create_engine(
-        admin_url.set(database="postgres"), isolation_level="AUTOCOMMIT", poolclass=NullPool
-    )
+    engine = _admin_engine(admin_url)
     with engine.connect() as conn:
         exists = conn.execute(
             text("SELECT 1 FROM pg_database WHERE datname = :name"), {"name": name}
@@ -41,3 +39,18 @@ def ensure_database(admin_url: URL, name: str) -> None:
         if not exists:
             conn.execute(text(f'CREATE DATABASE "{name}"'))
     engine.dispose()
+
+
+def drop_database(admin_url: URL, name: str) -> None:
+    """Удаляет базу, отключив её клиентов: временные базы не должны оставлять следов."""
+    engine = _admin_engine(admin_url)
+    with engine.connect() as conn:
+        conn.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+    engine.dispose()
+
+
+def _admin_engine(admin_url: URL) -> Engine:
+    """Подключение к служебной базе postgres: в ней создаются и удаляются базы."""
+    return create_engine(
+        admin_url.set(database="postgres"), isolation_level="AUTOCOMMIT", poolclass=NullPool
+    )

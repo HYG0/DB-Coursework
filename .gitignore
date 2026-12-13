@@ -9,6 +9,7 @@ __pycache__/
 .venv/
 .pytest_cache/
 .ruff_cache/
+.zcode/
 *.egg-info/
 
 # uv: кэш и, если понадобится, интерпретатор держим внутри проекта
