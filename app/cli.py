@@ -53,11 +53,14 @@ def seed(
     with engine.begin() as conn:
         existing = conn.execute(text("SELECT count(*) FROM bookings")).scalar_one()
         if existing and not clean:
+            # Набор мог быть загружен раньше, чем аналитику стали пересчитывать при загрузке.
+            refresh_analytics(conn)
             print(f"Данные уже загружены ({existing} броней). Для повторной загрузки: --clean.")
             return 0
         if clean:
             truncate(conn)
         report = load_dataset(conn, data)
+        refresh_analytics(conn)
     engine.dispose()
     return _print_report(f"seed {dataset}", report)
 
@@ -67,6 +70,7 @@ def load_csv(table: str, path: Path) -> int:
     with engine.begin() as conn:
         loaded, rejects = load_table(conn, table, read_csv(path))
         sync_sequences(conn)
+        refresh_analytics(conn)
     engine.dispose()
     return _print_report(f"load {table} {path}", LoadReport({table: loaded}, rejects))
 
@@ -74,6 +78,12 @@ def load_csv(table: str, path: Path) -> int:
 def truncate(conn: Connection) -> None:
     tables = ", ".join(model.__tablename__ for _, model in TABLES.values())
     conn.execute(text(f"TRUNCATE {tables}, audit_log RESTART IDENTITY"))
+
+
+def refresh_analytics(conn: Connection) -> None:
+    """Пересчитывает mv_route_revenue: отчёт «Топ маршрутов» читает только его,
+    поэтому после загрузки данных он должен быть готов без ручного обновления."""
+    conn.execute(text("SELECT refresh_analytics()"))
 
 
 def write_openapi(path: Path) -> int:

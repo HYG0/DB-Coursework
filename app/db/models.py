@@ -265,6 +265,8 @@ class Booking(Base):
     __table_args__ = (
         CheckConstraint("booking_code ~ '^[A-Z0-9]{6}$'", name="booking_code_format"),
         CheckConstraint("status IN ('pending', 'paid', 'cancelled')", name="status"),
+        # Список броней «сначала новые»: страница ключей читается в порядке индекса.
+        Index("ix_bookings_created_at", "created_at"),
     )
 
 
@@ -378,4 +380,6 @@ class AuditLog(Base):
 
     __table_args__ = (
         CheckConstraint("operation IN ('INSERT', 'UPDATE', 'DELETE')", name="operation"),
+        # История одной записи: строки журнала отбираются по паре «таблица, ключ».
+        Index("ix_audit_log_record", "table_name", "row_pk"),
     )

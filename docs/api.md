@@ -57,6 +57,8 @@ uv run python -m app.cli openapi
 `sort`, `order`, `page`, `limit`. Сортировать можно только по `created_at`,
 `total_amount`, `ticket_count`, `status`, `booking_code`: другое значение — `422`.
 Ответ списка: `{"items": [...], "total": 709, "page": 1, "limit": 20}`.
+Когда фильтр и сортировка — по полям самой брони, страница читается в два шага
+(подробности и числа — в `benchmarks/results.md`).
 
 Деньги приходят строками (`"5000.00"`): точность `numeric` не теряется в `float`.
 
@@ -127,13 +129,14 @@ uv run python -m app.cli openapi
 | `sales_by_route` | продажи по маршрутам и доли в выручке | `date_from`, `date_to` |
 | `demand_by_class` | спрос по классам обслуживания | `date_from`, `date_to` |
 | `frequent_flyers` | пассажиры с несколькими оплаченными перелётами | `date_from`, `date_to`, `min_flights` (2) |
+| `passenger_history` | все билеты пассажира — по паспорту, в порядке вылета | `passport_number` |
 
 В скобках — значение по умолчанию. Ответ отчёта: ключ, название, применённые
 параметры и строки.
 
 `top_routes` читает материализованное представление `mv_route_revenue`, поэтому
-обновляется только после `POST /api/reports/refresh`. Остальные отчёты считают
-по текущим данным.
+обновляется только после `POST /api/reports/refresh` (загрузка данных `seed` и `load`
+делает это сама). Остальные отчёты считают по текущим данным.
 
 ## Пример
 

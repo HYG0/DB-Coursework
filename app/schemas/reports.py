@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, model_validator
 from app.schemas.common import Input
 
 IATA = r"^[A-Z]{3}$"
+PASSPORT = r"^[0-9]{10}$"
 
 
 class NoParams(Input):
@@ -51,6 +52,10 @@ class PriceDynamicsParams(Input):
 
 class FrequentFlyersParams(PeriodParams):
     min_flights: int = Field(default=2, ge=1, description="Минимум оплаченных перелётов")
+
+
+class PassengerHistoryParams(Input):
+    passport_number: str = Field(pattern=PASSPORT, description="Серия и номер паспорта: 10 цифр")
 
 
 class ReportParameter(BaseModel):

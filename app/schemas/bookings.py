@@ -109,4 +109,14 @@ class BookingSummary(BaseModel):
     refunded_at: datetime | None
 
 
+class AuditEntry(BaseModel):
+    """Запись журнала: что сделали со строкой таблицы и что изменилось."""
+
+    changed_at: datetime
+    table_name: str
+    operation: str
+    row_pk: int
+    changed_data: dict
+
+
 BookingPage = Page[BookingSummary]

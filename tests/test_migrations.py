@@ -161,3 +161,31 @@ def test_downgrade_removes_everything_and_schema_builds_again(empty_engine):
     upgrade(empty_engine, "head")
     with empty_engine.connect() as conn:
         assert tables(conn) == ALL_TABLES | {"alembic_version"}
+
+
+PERF_INDEXES = {"ix_audit_log_record", "ix_bookings_created_at"}
+
+
+def valid_indexes(conn) -> set[str]:
+    names = ", ".join(f"'{name}'" for name in sorted(PERF_INDEXES))
+    return set(conn.execute(text(
+        # indisvalid: прерванный CREATE INDEX CONCURRENTLY оставляет индекс, который
+        # построен не до конца и в запросах не участвует.
+        "SELECT c.relname FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid "
+        f"WHERE c.relname IN ({names}) AND i.indisvalid"
+    )).scalars())
+
+
+def test_perf_indexes_are_built_by_0004_and_removed_by_downgrade(empty_engine):
+    upgrade(empty_engine, "0003")
+    with empty_engine.connect() as conn:
+        assert valid_indexes(conn) == set()
+
+    upgrade(empty_engine, "head")
+    with empty_engine.connect() as conn:
+        assert valid_indexes(conn) == PERF_INDEXES
+        assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0004"
+
+    downgrade(empty_engine, "0003")
+    with empty_engine.connect() as conn:
+        assert valid_indexes(conn) == set()

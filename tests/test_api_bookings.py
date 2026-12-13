@@ -1,9 +1,12 @@
-"""Брони через REST API: создание, отказы, оплата, отмена, список."""
+"""Брони через REST API: создание, отказы, оплата, отмена, список, журнал изменений."""
 
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from app.db.errors import DomainError
+from app.services import bookings
 from builders import booking_payload, flight_payload
 
 PERSON = {"first_name": "Иван", "last_name": "Иванов", "passport_number": "1234567890"}
@@ -264,6 +267,48 @@ def test_booking_list_filters_sorts_and_pages(api, world):
     assert (len(second["items"]), second["total"]) == (1, 4)
     assert sorted(codes(first) + codes(second)) == everything
     assert listing(limit=3, page=5)["items"] == []
+
+    # Сортировка по коду и фильтры по дате создания — по столбцам самой брони
+    assert codes(listing(sort="booking_code", order="asc")) == everything
+    hour_ago = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
+    assert listing(created_from=hour_ago)["total"] == 4
+    assert listing(created_to=hour_ago) == {"items": [], "total": 0, "page": 1, "limit": 20}
+
+
+def test_history_of_unknown_booking_is_not_found(app_engine):
+    with pytest.raises(DomainError) as error:
+        bookings.history(app_engine, "NOCODE")
+
+    assert error.value.status_code == 404
+
+
+def test_booking_history_collects_the_audit_log_of_one_booking(api, world, app_engine):
+    code = book(api, world.refundable_fare, "1A", "1B")
+    pay(api, code)
+    cancel(api, code)
+    other = book(api, world.fare, "12A")  # другая бронь: её записи сюда не попадают
+
+    entries = bookings.history(app_engine, code)
+
+    # Создание добавило бронь, платёж и два билета; оплата и возврат изменили каждую
+    # из этих четырёх строк ещё по разу: билеты — два раза по два.
+    assert Counter((entry.table_name, entry.operation) for entry in entries) == Counter({
+        ("bookings", "INSERT"): 1,
+        ("payments", "INSERT"): 1,
+        ("tickets", "INSERT"): 2,
+        ("bookings", "UPDATE"): 2,
+        ("payments", "UPDATE"): 2,
+        ("tickets", "UPDATE"): 4,
+    })
+    changed = [entry.changed_at for entry in entries]
+    assert changed == sorted(changed)
+    tickets = {entry.row_pk for entry in entries if entry.table_name == "tickets"}
+    assert tickets == {
+        ticket["ticket_id"] for ticket in api.get(f"/api/bookings/{code}").json()["tickets"]
+    }
+    assert tickets.isdisjoint(
+        ticket["ticket_id"] for ticket in api.get(f"/api/bookings/{other}").json()["tickets"]
+    )
 
 
 @pytest.mark.parametrize(

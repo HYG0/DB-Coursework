@@ -19,6 +19,7 @@ from app.schemas.reports import (
     FlightSearchParams,
     FrequentFlyersParams,
     NoParams,
+    PassengerHistoryParams,
     PeriodParams,
     PriceDynamicsParams,
     TopRoutesParams,
@@ -60,6 +61,9 @@ REPORTS: dict[str, Report] = {
     ),
     "frequent_flyers": Report(
         "frequent_flyers", "Постоянные пассажиры", FrequentFlyersParams
+    ),
+    "passenger_history": Report(
+        "passenger_history", "История перелётов пассажира", PassengerHistoryParams
     ),
 }
 

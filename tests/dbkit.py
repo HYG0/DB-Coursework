@@ -7,8 +7,10 @@ from alembic.config import Config
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
+from app.db import bootstrap
+
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-HEAD = "0003"
+HEAD = "0004"
 TEMPLATE_DB = "airbooking_test_template"
 
 
@@ -41,8 +43,8 @@ def create_database(engine: Engine, name: str, template: str | None = None) -> N
 
 
 def drop_database(engine: Engine, name: str) -> None:
-    with engine.connect() as conn:
-        conn.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+    """Удаляет тестовую базу той же командой, что и демонстрационные скрипты."""
+    bootstrap.drop_database(engine.url, name)
 
 
 def constraint_name(error: IntegrityError) -> str | None:

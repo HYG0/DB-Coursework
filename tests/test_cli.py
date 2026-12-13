@@ -12,7 +12,7 @@ from app.cli import main
 from app.seed.generate import generate_demo
 from app.settings import MigratorSettings
 from builders import row_count
-from dbkit import drop_database
+from dbkit import HEAD, drop_database
 
 OPERATIONAL = ("bookings", "tickets", "payments")
 
@@ -20,6 +20,12 @@ OPERATIONAL = ("bookings", "tickets", "payments")
 def operational_counts(engine: Engine) -> dict[str, int]:
     with engine.connect() as conn:
         return {table: row_count(conn, table) for table in OPERATIONAL}
+
+
+def analytics_ready(engine: Engine) -> bool:
+    """Материализованное представление выручки заполнено."""
+    with engine.connect() as conn:
+        return row_count(conn, "mv_route_revenue") > 0
 
 
 def test_seed_demo_twice_does_not_duplicate_data(
@@ -35,12 +41,14 @@ def test_seed_demo_twice_does_not_duplicate_data(
 
     assert main(["seed", "demo"]) == 0
     assert operational_counts(mig_engine) == expected
+    assert analytics_ready(mig_engine)  # отчёт «Топ маршрутов» готов сразу после загрузки
     assert main(["seed", "demo"]) == 0
     assert "уже загружены" in capsys.readouterr().out
     assert operational_counts(mig_engine) == expected
 
     assert main(["seed", "demo", "--clean"]) == 0
     assert operational_counts(mig_engine) == expected
+    assert analytics_ready(mig_engine)
 
 
 def test_seed_bench_builds_its_own_database(
@@ -54,9 +62,10 @@ def test_seed_bench_builds_its_own_database(
         engine = create_engine(migrator.db_url.set(database=name), poolclass=NullPool)
         counts = operational_counts(engine)
         assert counts["tickets"] > 0
+        assert analytics_ready(engine)
         with engine.connect() as conn:
             revision = conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-        assert revision == "0003"
+        assert revision == HEAD  # bench доводится миграциями до актуальной версии
 
         assert main(["seed", "bench", "--scale", "0.02"]) == 0  # база готова и заполнена
         assert operational_counts(engine) == counts

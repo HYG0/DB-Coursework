@@ -233,6 +233,46 @@ def test_frequent_flyers_have_enough_paid_flights(api, ledger):
     assert tuples(regulars, *columns) == [("Анна", "Смирнова", 3, "15500.00")]
 
 
+def test_passenger_history_lists_tickets_in_flight_order(api, ledger):
+    names = {code: name for name, code in ledger.codes.items()}
+    columns = (
+        "departure_iata",
+        "arrival_iata",
+        "booking_code",
+        "booking_status",
+        "seat_number",
+        "price",
+        "discount_amount",
+        "ticket_status",
+    )
+
+    def history(passport: str) -> list[tuple]:
+        rows = report(api, "passenger_history", passport_number=passport)["rows"]
+        booked = [
+            (day, *row[:2], names[row[2]], *row[3:])
+            for day, row in zip(
+                (row["departure_time"][:10] for row in rows), tuples(rows, *columns), strict=True
+            )
+        ]
+        return booked
+
+    # Анна: F1 со скидкой 10 %, F2, F5 — всё оплачено.
+    assert history("1000000001") == [
+        ("2030-06-01", "SVO", "LED", "K1", "paid", "12A", "5000.00", "500.00", "issued"),
+        ("2030-06-02", "SVO", "LED", "K5", "paid", "13A", "5000.00", "0.00", "issued"),
+        ("2030-07-05", "LED", "SVO", "K10", "paid", "16A", "6000.00", "0.00", "issued"),
+    ]
+    # Дарья: K4 возвращена, K9 оплачена.
+    assert history("5000000001") == [
+        ("2030-06-01", "SVO", "LED", "K4", "cancelled", "1B", "12000.00", "0.00", "refunded"),
+        ("2030-06-15", "SVO", "AER", "K9", "paid", "15A", "8000.00", "0.00", "issued"),
+    ]
+    assert history("9999999999") == []
+    wrong_format = api.get("/api/reports/passenger_history", params={"passport_number": "1"})
+    assert wrong_format.status_code == 422
+    assert wrong_format.json()["detail"][0]["loc"] == ["query", "passport_number"]
+
+
 def test_report_list_and_parameter_errors(api):
     listed = api.get("/api/reports").json()
     by_key = {item["key"]: item for item in listed}
