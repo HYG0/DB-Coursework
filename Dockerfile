@@ -14,6 +14,8 @@ COPY --from=builder /app/.venv ./.venv
 COPY app ./app
 COPY alembic.ini ./
 COPY alembic ./alembic
+# SQL-файлы отчётов приложение читает во время работы
+COPY sql ./sql
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1
 USER app

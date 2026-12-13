@@ -11,9 +11,12 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.pool import NullPool
 
+from app.api.deps import get_engine
+from app.main import app
 from app.settings import MigratorSettings, Settings
 from builders import World, build_world
 from dbkit import PROJECT_ROOT, TEMPLATE_DB, create_database, drop_database, upgrade
@@ -106,3 +109,12 @@ def scratch_dir() -> Iterator[Path]:
 @pytest.fixture
 def world(mig_engine: Engine) -> World:
     return build_world(mig_engine)
+
+
+@pytest.fixture
+def api(app_engine: Engine) -> Iterator[TestClient]:
+    """Приложение, подключённое к базе теста от прикладной роли."""
+    app.dependency_overrides[get_engine] = lambda: app_engine
+    with TestClient(app) as client:
+        yield client
+    app.dependency_overrides.clear()

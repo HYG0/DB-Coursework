@@ -207,6 +207,34 @@ def passengers_for(*seats: str) -> list[dict]:
     ]
 
 
+def booking_payload(fare_id: int, seats, discount_id: int | None = None) -> dict:
+    """Тело запроса POST /api/bookings."""
+    return {
+        "flight_fare_id": fare_id,
+        "discount_id": discount_id,
+        "passengers": passengers_for(*seats),
+    }
+
+
+def flight_payload(
+    aircraft_id: int,
+    departure_airport_id: int,
+    arrival_airport_id: int,
+    departure: datetime,
+    hours: float = 2.5,
+    number: str = "SU1500",
+) -> dict:
+    """Тело запроса POST /api/flights."""
+    return {
+        "flight_number": number,
+        "departure_airport_id": departure_airport_id,
+        "arrival_airport_id": arrival_airport_id,
+        "aircraft_id": aircraft_id,
+        "departure_time": departure.isoformat(),
+        "arrival_time": (departure + timedelta(hours=hours)).isoformat(),
+    }
+
+
 # ===== Бизнес-функции и чтение результата =====
 
 

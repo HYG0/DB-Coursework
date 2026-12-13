@@ -41,6 +41,7 @@ select = ["E", "F", "I", "B", "UP"]
 
 [tool.ruff.lint.isort]
 # alembic — сторонний пакет, но в проекте есть одноимённая папка с миграциями;
-# builders и dbkit — модули тестов, лежащие вне корня.
+# builders, dbkit и ledger — модули тестов, лежащие вне корня
+# (у ledger есть тёзка среди сторонних пакетов).
 known-third-party = ["alembic"]
-known-first-party = ["app", "builders", "dbkit"]
+known-first-party = ["app", "builders", "dbkit", "ledger"]

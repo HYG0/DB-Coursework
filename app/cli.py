@@ -1,8 +1,9 @@
-"""Загрузка данных.
+"""Загрузка данных и контракт API.
 
     python -m app.cli seed demo [--seed N] [--clean]
     python -m app.cli seed bench [--seed N] [--scale X]
     python -m app.cli load <таблица> <файл.csv>
+    python -m app.cli openapi [--out файл]
 
 Команда работает от роли миграций: загрузка пишет во все таблицы, чего прикладная
 роль делать не может. Отклонённые строки попадают в var/rejects-<время>.csv,
@@ -10,6 +11,7 @@
 """
 
 import argparse
+import json
 from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
@@ -74,6 +76,17 @@ def truncate(conn: Connection) -> None:
     conn.execute(text(f"TRUNCATE {tables}, audit_log RESTART IDENTITY"))
 
 
+def write_openapi(path: Path) -> int:
+    """Контракт API в файл: его читает документация, а тест следит за актуальностью."""
+    from app.main import app  # импорт здесь: остальным командам FastAPI не нужен
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    contract = json.dumps(app.openapi(), ensure_ascii=False, indent=2)
+    path.write_text(contract + "\n", encoding="utf-8")
+    print(f"Контракт API записан в {path}")
+    return 0
+
+
 def _print_report(title: str, report: LoadReport) -> int:
     rejected = len(report.rejects)
     print(f"{title}: загружено {sum(report.loaded.values())}, отклонено {rejected}")
@@ -103,9 +116,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     loading.add_argument("table", choices=tuple(TABLES))
     loading.add_argument("csv_file", type=Path)
 
+    contract = commands.add_parser("openapi", help="записать контракт API в файл")
+    contract.add_argument("--out", type=Path, default=Path("docs/openapi.json"))
+
     args = parser.parse_args(argv)
     if args.command == "seed":
         return seed(args.dataset, args.seed, args.scale, args.clean)
+    if args.command == "openapi":
+        return write_openapi(args.out)
     return load_csv(args.table, args.csv_file)
 
 
