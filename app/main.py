@@ -1,15 +1,19 @@
 """Точка входа приложения: FastAPI с роутерами и единым видом отказа."""
 
+from pathlib import Path
+
 from fastapi import FastAPI, Request, status
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
 from app.api import bookings, catalogs, flights, reports
 from app.api.deps import EngineDep
 from app.db.errors import DomainError, InvalidInput
+from app.web.pages import router as pages
 
 app = FastAPI(
     title="Airbooking",
@@ -26,8 +30,14 @@ for router in (
     flights.fares,
     bookings.router,
     reports.router,
+    pages,  # HTML-страницы: в контракт API не входят
 ):
     app.include_router(router)
+app.mount(
+    "/static",
+    StaticFiles(directory=Path(__file__).resolve().parent / "static"),
+    name="static",
+)
 
 
 @app.exception_handler(DomainError)

@@ -3,7 +3,7 @@
 from datetime import timedelta
 
 from pydantic import ValidationError
-from sqlalchemy import Engine, insert, select, text
+from sqlalchemy import Engine, func, insert, select, text
 
 from app.db import models
 from app.db.errors import InvalidInput, not_found
@@ -18,6 +18,8 @@ AIRPORTS = models.Airport.__table__
 FARES = models.FlightFare.__table__
 TEMPLATES = models.TicketTemplate.__table__
 CLASSES = models.ServiceClass.__table__
+DISCOUNTS = models.Discount.__table__
+FARE_DISCOUNTS = models.FareDiscount.__table__
 
 
 def page_of_flights(engine: Engine, filters: FlightFilter) -> tuple[list[dict], int]:
@@ -111,6 +113,27 @@ def fares(engine: Engine, flight_id: int) -> list[dict]:
 def get_fare(engine: Engine, fare_id: int) -> dict | None:
     found = _fares_where(engine, FARES.c.flight_fare_id == fare_id)
     return found[0] if found else None
+
+
+def discounts(engine: Engine, fare_id: int) -> list[dict]:
+    """Действующие сейчас скидки, привязанные к тарифу: из них выбирается скидка брони."""
+    with engine.connect() as conn:
+        found = conn.execute(
+            select(
+                DISCOUNTS.c.discount_id,
+                DISCOUNTS.c.name,
+                DISCOUNTS.c.discount_type,
+                DISCOUNTS.c.discount_value,
+            )
+            .join(FARE_DISCOUNTS, FARE_DISCOUNTS.c.discount_id == DISCOUNTS.c.discount_id)
+            .where(
+                FARE_DISCOUNTS.c.flight_fare_id == fare_id,
+                DISCOUNTS.c.start_date <= func.now(),
+                DISCOUNTS.c.end_date > func.now(),
+            )
+            .order_by(DISCOUNTS.c.discount_id)
+        ).mappings().all()
+    return [dict(row) for row in found]
 
 
 def create_fare(engine: Engine, flight_id: int, data: FareData) -> dict:
